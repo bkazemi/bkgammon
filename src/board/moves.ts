@@ -14,9 +14,7 @@ function prelimMoveChecks(board: Object, player: Player, src: Point, dst: Point)
 
   // XXX
   if (!dst) {
-    const dist = player.color === 'white'
-      ? board.points.length - src.index
-      : src.index + 1;
+    const dist = Math.abs(src.index - player.o.rel0Index) + 1;
 
     //log.debug(`!dist === ${dist} src.idx ${src.index}\n`);
     log.debug(`!dist\n`);
@@ -24,16 +22,17 @@ function prelimMoveChecks(board: Object, player: Player, src: Point, dst: Point)
     return { ok: true };
   }
 
-  if (src === dst)
-    throw new Error(`d=s? ${dst===src} player ${player.color}: source and destination points are the same`);
+  if (src.index === dst.index)
+    return { ok: false, error: `src and dst are same point (${src.index})` };
 
-  const dir = player.color === 'white' ? 1 : -1;
-  const dist = dir * (dst.index - src.index);
+  const relSrc = player.o.toRel(src.index);
+  const relDst = player.o.toRel(dst.index);
+  const dist = relDst - relSrc;
 
   if (dist <= 0)
     return { ok: false, error: 'invalid direction' };
 
-  return { ok: true, dir, dist };
+  return { ok: true, dir: player.o.dir, dist };
 }
 
 // (must be) called when all checkers in home.

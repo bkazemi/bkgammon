@@ -109,7 +109,7 @@ export default class GameEngine implements PlayerEngineAdapter {
 
       return move;
     } else {
-      return { ok: false, error: `bad move: ${this.curPlayer?.color} ${move} ${move.error}` };
+      return { ok: false, error: `bad move: [${this.curPlayer?.color}] ${move.error}` };
     }
   }
 
@@ -138,7 +138,7 @@ export default class GameEngine implements PlayerEngineAdapter {
       .some(pt => {
           try {
           return p.dice.some(
-            d => p.canMoveTo(this.board.pointAt(p.color === 'white' ? pt.index + d : pt.index - d))
+            d => p.canMoveTo(this.board.pointAt(p.o.step(pt.index, d)))
           );
           } catch (e) {
             log.error(`! ${e} ! pt.index: ${pt.index} p: ${p.color} p.d: ${p.dice}\n`);

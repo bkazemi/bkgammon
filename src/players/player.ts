@@ -6,6 +6,7 @@ import { Point } from '../board/point'
 import log from '../log/log';
 
 import type { PlayerColor, PlayerEngineAdapter, MovementDirection } from '../core/types';
+import type { Orientation } from '../core/orientation';
 
 export interface IPlayer {
   color: PlayerColor;
@@ -20,6 +21,7 @@ export interface IPlayer {
 export class Player implements IPlayer {
   public dice: Dice;
   private bar: Bar;
+  readonly o: Orientation;
 
   constructor(
     private board: BoardView,
@@ -29,6 +31,8 @@ export class Player implements IPlayer {
     public pipCount = 167,
   ) {
       this.bar = new Bar(board, this);
+
+      this.o = this.board.orientationFor(this.color);
   }
 
   addToBar(capturedAt: point) {
@@ -92,13 +96,10 @@ export class Player implements IPlayer {
   }
 
   get canBearOff(): boolean {
-    if (this.isInBar)
+    if (this.isInBar || !this.lastPoint)
       return false;
 
-    if (this.color === 'black')
-      return this.lastPoint?.index <= 5;
-
-    return this.lastPoint?.index >= 18;
+    return this.o.isInHome(this.lastPoint.index);
   }
 
   // NOTE: only used in bear mode

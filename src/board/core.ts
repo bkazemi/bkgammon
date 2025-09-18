@@ -2,7 +2,8 @@ import { Player } from '../players/player';
 import Point from './point';
 import log, { printLocalStack } from '../log/log';
 
-type Color = 'black' | 'white' | '';
+import type { PlayerColor } from '../core/types';
+import { makeOrientations, Orientation } from '../core/orientation';
 
 export class Bar {
   constructor(
@@ -36,7 +37,7 @@ export class Bar {
 }
 
 export interface BoardView {
-  readonly entryPointOf(p: Player, die: number, offset?: Point | number);
+  readonly entryPointOf(p: Player, die: number, offset?: Point | number): number;
   readonly pointAt(idx: number): Point;
   readonly pointsOf(p: Player): Point[];
   readonly prevPointOf(p: Player): Point;
@@ -45,6 +46,8 @@ export interface BoardView {
 
   readonly pointDistToEnd(pt: Point): number;
   readonly checkerCountOf(p: Player): number;
+
+  readonly orientationFor(color: PlayerColor): Orientation;
 }
 
 export class Board implements BoardView {
@@ -52,6 +55,22 @@ export class Board implements BoardView {
   whiteBarPoint: Point;
   blackBarPoint: Point;
   curPoint?: Point;
+
+  private static readonly orientations = makeOrientations({
+    points: 24, // XXX
+    whiteHome: [18, 23],
+    whiteRel0Index: 0,
+    whiteBearOffIndex: 23,
+  });
+
+  private static readonly O = {
+    white: Board.orientations.forColor('white'),
+    black: Board.orientations.forColor('black'),
+  };
+
+  orientationFor(color: PlayerColor): Orientation {
+    return Board.orientations.forColor(color);
+  }
 
   constructor() {
     this.setupPoints();
@@ -88,20 +107,18 @@ export class Board implements BoardView {
     if (!pt.color)
       throw new Error('empty point');
 
-    if (pt.color === 'white')
-      return pt.index + 1;
+    const o = this.orientationFor(pt.color);
 
-    return this.points.length - pt.index;
+    return Math.abs(pt.index - o.rel0Index) + 1;
   }
 
   pointDistToEnd(pt: Point): number {
     if (!pt.color)
       throw new Error('empty point');
 
-    if (pt.color === 'black')
-      return pt.index + 1;
+    const o = this.orientationFor(pt.color);
 
-    return this.points.length - pt.index;
+    return Math.abs(pt.index - o.bearOffIndex) + 1;
   }
 
   // BoardView impl
@@ -174,11 +191,5 @@ export class Board implements BoardView {
 }
 
 const board = new Board();
-
-const sc = (c: Color) => {
-  if (!c) return 'n'
-  else if (c === 'black') return 'b'
-  else return 'w';
-};
 
 export default board;

@@ -23,7 +23,7 @@ term.grabInput();
 
 // these are unified 'visual' directions rather than
 // the per-player logical directions, which are opposites
-enum Direction {
+enum VisualDirection {
   Up = -12,
   Down = 12,
   Left = -1,
@@ -158,10 +158,10 @@ export default class CLI {
     const sc = this.screen;
 
     // clear and draw the outer rectangles
-    this.clearRect(sc.leftX,  sc.y,     sc.rectW, sc.rectH);
-    this.clearRect(sc.rightX, sc.y,     sc.rectW, sc.rectH);
-    this.drawRect(sc.leftX,   sc.y,     sc.rectW, sc.rectH);
-    this.drawRect(sc.rightX,  sc.y,     sc.rectW, sc.rectH);
+    this.clearRect(sc.leftX,  sc.y, sc.rectW, sc.rectH);
+    this.clearRect(sc.rightX, sc.y, sc.rectW, sc.rectH);
+    this.drawRect(sc.leftX,   sc.y, sc.rectW, sc.rectH);
+    this.drawRect(sc.rightX,  sc.y, sc.rectW, sc.rectH);
 
     // compute triangle dimensions (odd width for perfect centering)
     let triW = sc.wGap - 1;
@@ -294,37 +294,6 @@ export default class CLI {
     return board.points[idx];
   }
 
-  drawCheckersOld(x: number, y: number, w: number, h: number, isLeft: boolean): void {
-    const wGap = ~~(w / 6);
-
-    const drawRow = (indices: number[], baseY: number, reverse: boolean) => {
-      let gap = 0;
-      for (const idx of indices) {
-        const pt = board.points[idx];
-        term.styleReset().bgBlack();
-
-        if (!pt.count) {
-          term.white.moveTo(x + gap, baseY)('n');
-        }
-
-        for (let j = 0; j < pt.count; d++) {
-          const drawY = reverse ? baseY - j : baseY + j;
-          term[pt.color === 'black' ? 'red' : 'blue'].moveTo(x + gap, drawY)('O');
-        }
-
-        gap += wGap;
-      }
-    };
-
-    if (isLeft) {
-      drawRow([11,10,9,8,7,6], y, false);
-      drawRow([12,13,14,15,16,17], y + h - 3, true);
-    } else {
-      drawRow([5,4,3,2,1,0], y, false);
-      drawRow([18,19,20,21,22,23], y + h - 3, true);
-    }
-  }
-
   drawCheckers(x: number, y: number, w: number, h: number, isLeft: boolean): void {
     const wGap         = ~~(w / 6);
     const triW         = wGap - 1;
@@ -336,9 +305,10 @@ export default class CLI {
         const cx = x + idx * wGap + centerOffset; // center of the triangle
 
         term.styleReset().bgBlack();
-        if (!pt.count) {
+
+        if (!pt.count)
           term.white.moveTo(cx, baseY)('n');
-        }
+
         for (let j = 0; j < pt.count; j++) {
           const drawY = reverse ? baseY - j : baseY + j;
           term[pt.color === 'black' ? 'red' : 'blue']
@@ -348,10 +318,10 @@ export default class CLI {
     };
 
     if (isLeft) {
-      drawRow([11,10,9,8,7,6],    y,       false);
+      drawRow([11,10,9,8,7,6],     y,         false);
       drawRow([12,13,14,15,16,17], y + h - 3, true);
     } else {
-      drawRow([5,4,3,2,1,0],      y,       false);
+      drawRow([5,4,3,2,1,0],       y,         false);
       drawRow([18,19,20,21,22,23], y + h - 3, true);
     }
   }
@@ -421,24 +391,25 @@ export default class CLI {
   }
 
   moveToPointWhileInBar(num: number): Point {
-    const beg = 0;
-    const end = board.points.length-1;
+    const d = Math.clamp(num, 0, 9);
+    const rel = Math.clamp(d, 0, 5);
+    const abs = this.engine.curPlayer.o.toAbs(rel);
 
-    // NOTE: OOO checked and corrected in moveToPoint(), this is crucial
-    const newPointIdx = this.engine.curPlayer.color === 'white'
-      ? Math.min(beg + 5, num)
-      : Math.max(end - 5, num > 9 ? num : end - num); // < 9 is when [0-9] is pressed
-
-    //log.debug(`b ${beg} e ${end} num ${num} npidx ${newPointIdx}\n`);
+    log.debug(`moveToPointWhileInBar: d ${d} rel ${rel} abs ${abs}`);
 
     this.prevPoint = this.selectedPoint;
-    this.selectedPoint = this.moveToPoint(newPointIdx);
+    this.selectedPoint = this.moveToPoint(abs);
 
-    //log.debug(`this.selectedPoint: ${!!this.selectedPoint}\n`);
     return this.selectedPoint;
   }
 
-  private navigateSelection(direction: Direction, onlyOwned = false): void {
+  mirrorPoint(pt: Point | number): Point {
+    const idx = pt.index ?? pt;
+
+    return board.pointAt(23 - idx);
+  }
+
+  private navigateSelection(direction: VisualDirection, onlyOwned = false): void {
     const p = this.engine.curPlayer;
 
     // first‐time: pick start index
@@ -446,7 +417,7 @@ export default class CLI {
       this.selectedPoint = this.moveToPoint(
         onlyOwned
           ? p.lastPoint
-          : (p.color === 'white' ? 0 : board.points.length - 1)
+          : p.o.rel0Index
       );
       return;
     }
@@ -461,68 +432,29 @@ export default class CLI {
       return;
     }
 
-    if (this.selectedPoint.index < 12) {
-      // only move up from bottom half
-      if (direction === Direction.Up)
-        return;
-
-      // flip direction on top half
-      direction = -direction
+    if ([VisualDirection.Up, VisualDirection.Down].includes(direction)) {
+      this.selectedPoint = this.moveToPoint(this.mirrorPoint(this.selectedPoint));
+      return;
     }
 
+    if (this.selectedPoint.index < 12)
+      // flip direction on top half
+      direction = -direction
+
     if (onlyOwned) {
-      // XXX we need to 'flip' black because they move
-      // backwards in the point array, which makes their
-      // left and rights backwards
-      if (p.color === 'black')
+      // flip the player that moves 'backward' in the point array
+      // otherwise left/right feels reversed for them
+      if (p.o.dir === -1)
           direction = -direction;
 
-      const nextPt = direction === Direction.Right
+      const nextPt = direction === VisualDirection.Right
         ? p.nextPoint(this.selectedPoint)
         : p.prevPoint(this.selectedPoint);
       this.selectedPoint = this.moveToPoint(nextPt);
-      return;
     } else {
       // full‐board steps
       this.selectedPoint = this.moveToPoint(
         this.selectedPoint.index + direction
-      );
-    }
-  }
-
-
-  private navigateSelectionOld(delta: number, onlyOwned = false): void {
-    const p = this.engine.curPlayer;
-
-    if (!this.selectedPoint) {
-      // first‐time start positions
-      this.selectedPoint = this.moveToPoint(
-        onlyOwned
-          ? p.lastPoint
-          : (p.color === 'white' ? 0 : board.points.length - 1)
-      );
-
-      return;
-    }
-
-    this.prevPoint = this.selectedPoint;
-
-    if (this.selectedPoint && p.isInBar) {
-      // still use bar logic when in bar
-      this.selectedPoint = this.moveToPointWhileInBar(
-        this.selectedPoint.index + delta
-      );
-    } else if (onlyOwned) {
-      // hop only between owned points
-      const nextPt = delta > 0
-        ? p.nextPoint(this.selectedPoint)
-        : p.prevPoint(this.selectedPoint);
-      this.selectedPoint = this.moveToPoint(nextPt);
-    } else {
-      // cycle through all points
-      const isTop = this.selectedPoint.index < 12;
-      this.selectedPoint = this.moveToPoint(
-        this.selectedPoint.index + (isTop ? -delta : delta)
       );
     }
   }
@@ -557,9 +489,7 @@ export default class CLI {
         }
 
         const curPointIdx = this.selectedPoint?.index ?? 0;
-        const newPointIdx = this.engine.curPlayer?.color === 'white'
-          ? Math.min(end, curPointIdx + num)
-          : Math.max(beg, curPointIdx - num);
+        const newPointIdx = Math.clamp(curPointIdx + this.engine.curPlayer.o.dir * num, beg, end);
 
         if (newPointIdx == -1 || newPointIdx == board.points.length) { // bear off mode
           log.info(`${this.engine.curPlayer.color} in bear off mode | curPt: ${curPointIdx}\n`);
@@ -576,8 +506,6 @@ export default class CLI {
 
       switch (name) {
       case 'P':
-        //drawTo()
-
         const printStats = (p) =>
           `${p.color}: ${p.points.map(pt => pt.index)} chkcnt: ${p.checkerCount} bchkcnt ${p.barCheckerCount} pipcnt: ${p.pipCount}\n`;
 
@@ -600,11 +528,11 @@ export default class CLI {
 
         break;
       case 'a':
-        this.navigateSelection(Direction.Left, true);
+        this.navigateSelection(VisualDirection.Left, true);
 
         break;
       case 'd':
-        this.navigateSelection(Direction.Right, true);
+        this.navigateSelection(VisualDirection.Right, true);
 
         break;
       case 'q':
@@ -621,19 +549,19 @@ export default class CLI {
 
         break;
       case 'LEFT':
-        this.navigateSelection(Direction.Left);
+        this.navigateSelection(VisualDirection.Left);
 
         break;
       case 'RIGHT':
-        this.navigateSelection(Direction.Right);
+        this.navigateSelection(VisualDirection.Right);
 
         break;
       case 'UP':
-        this.navigateSelection(Direction.Up);
+        this.navigateSelection(VisualDirection.Up);
 
         break;
       case 'DOWN':
-        this.navigateSelection(Direction.Down);
+        this.navigateSelection(VisualDirection.Down);
 
         break;
       case 'ENTER':

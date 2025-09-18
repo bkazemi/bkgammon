@@ -13,9 +13,4 @@ interface MoveResult {
   bear?: boolean,
 }
 
-export const enum MovementDirection {
-  Foward = 1,
-  Backward = -1,
-}
-
 export type PlayerColor = 'black' | 'white';

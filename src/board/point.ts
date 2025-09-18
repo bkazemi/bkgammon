@@ -1,9 +1,9 @@
-import { Color } from './core';
+import type { PlayerColor } from '../core/types';
 import log from '../log/log';
 
 export default class Point {
   constructor(
-    public color: Color,
+    public color: PlayerColor | '',
     public count: number,
     public index: number,
   ) {}
